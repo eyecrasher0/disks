@@ -1,0 +1,28 @@
+# Maintainer: EyeCrasher <eyecrasher0@users.noreply.github.com>
+pkgname=disks
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Drive health from SMART on one screen'
+arch=(x86_64 aarch64 armv7h i686 riscv64 loong64)
+url=https://github.com/eyecrasher0/disks
+license=(GPL-3.0-only)
+depends=(smartmontools)
+makedepends=(go)
+options=(!debug)
+source=("$url/releases/download/v$pkgver/disks-$pkgver.tar.gz")
+sha256sums=('385335337eaa1fd731a6d3a206fecaeb101199427aae7f7463cc63cba085d757')
+
+build() {
+  cd "disks-$pkgver"
+  CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$pkgver" -o disks .
+}
+
+check() {
+  cd "disks-$pkgver"
+  go test ./...
+}
+
+package() {
+  cd "disks-$pkgver"
+  install -Dm755 disks -t "$pkgdir/usr/bin"
+}
