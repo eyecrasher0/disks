@@ -1,0 +1,56 @@
+{
+ "model_name": "Samsung SSD 970 EVO Plus 250GB",
+ "user_capacity": {
+  "blocks": 488397168,
+  "bytes": 250059350016
+ },
+ "logical_block_size": 512,
+ "smart_status": {
+  "nvme": {
+   "value": 0
+  },
+  "passed": true
+ },
+ "temperature": {
+  "current": 35
+ },
+ "power_on_time": {
+  "hours": 3149
+ },
+ "power_cycle_count": 16,
+ "nvme_smart_health_information_log": {
+  "available_spare": 100,
+  "available_spare_threshold": 10,
+  "controller_busy_time": 892,
+  "critical_comp_time": 0,
+  "critical_warning": 0,
+  "data_units_read": 2025034,
+  "data_units_written": 1969459,
+  "host_reads": 13927240,
+  "host_writes": 88382369,
+  "media_errors": 0,
+  "num_err_log_entries": 22,
+  "percentage_used": 0,
+  "power_cycles": 16,
+  "power_on_hours": 3149,
+  "temperature": 35,
+  "temperature_sensors": [
+   35,
+   39
+  ],
+  "unsafe_shutdowns": 12,
+  "warning_temp_time": 0
+ },
+ "device": {
+  "info_name": "/dev/nvme0",
+  "name": "/dev/nvme0",
+  "protocol": "NVMe",
+  "type": "nvme"
+ },
+ "smartctl": {
+  "version": [
+   7,
+   3
+  ]
+ }
+}

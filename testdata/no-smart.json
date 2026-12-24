@@ -1,0 +1,26 @@
+{
+ "model_name": "Intel Raid 1 Volume",
+ "user_capacity": {
+  "blocks": 1953519616,
+  "bytes": 1000202043392
+ },
+ "logical_block_size": 512,
+ "rotation_rate": 7200,
+ "temperature": {
+  "current": 0,
+  "drive_trip": 0
+ },
+ "device": {
+  "name": "/dev/sdb",
+  "info_name": "/dev/sdb",
+  "type": "scsi",
+  "protocol": "SCSI"
+ },
+ "smartctl": {
+  "version": [
+   7,
+   0
+  ],
+  "exit_status": 4
+ }
+}

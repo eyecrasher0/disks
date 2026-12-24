@@ -1,0 +1,118 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version: stable, cache: false }
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go run . --lang en --file testdata/nvme.json
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-go@v7
+        with: { go-version: stable, cache: false }
+      - run: sh -n install.sh && shellcheck install.sh packaging/update.sh
+      - uses: goreleaser/goreleaser-action@v7
+        with: { version: "~> v2", args: release --snapshot --clean }
+      - run: |
+          mkdir out
+          cp dist/*.tar.gz dist/*.deb dist/*.rpm dist/*.apk dist/*.pkg.tar.zst out/
+          cp -r testdata out/
+      - uses: actions/upload-artifact@v7
+        with: { name: dist, path: out }
+
+  packages:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: "debian:stable", run: "apt-get update -q && apt-get install -yq ./*_linux_amd64.deb" }
+          - { image: "ubuntu:latest", run: "apt-get update -q && apt-get install -yq ./*_linux_amd64.deb" }
+          - { image: "fedora:latest", run: "dnf install -y ./*_linux_amd64.rpm" }
+          - { image: "opensuse/tumbleweed", run: "zypper --non-interactive install --allow-unsigned-rpm ./*_linux_amd64.rpm" }
+          - { image: "alpine:latest", run: "apk add --allow-untrusted ./*_linux_amd64.apk" }
+          - { image: "archlinux:latest", run: "pacman -Sy --noconfirm && pacman -U --noconfirm ./*_linux_amd64.pkg.tar.zst" }
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: dist, path: dist }
+      - env:
+          IMAGE: ${{ matrix.image }}
+          RUN: ${{ matrix.run }}
+        run: |
+          docker run --rm -v "$PWD/dist:/dist" -w /dist "$IMAGE" sh -ec "$RUN
+          disks --version
+          smartctl --version | head -1
+          disks --lang en --file testdata/nvme.json"
+
+  unix:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: freebsd, action: freebsd }
+          - { os: openbsd, action: openbsd }
+          - { os: netbsd, action: netbsd }
+          - { os: dragonfly, action: dragonflybsd }
+          - { os: illumos, action: omnios }
+          - { os: solaris, action: solaris }
+    env:
+      SMOKE: ./disks --version && ./disks --lang en --file testdata/nvme.json
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: dist, path: . }
+      - run: tar xzf disks_${{ matrix.os }}_amd64.tar.gz disks && rm -f ./*.gz ./*.deb ./*.rpm ./*.apk ./*.zst
+      - if: matrix.action == 'freebsd'
+        uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          prepare: pkg install -y smartmontools
+          run: |
+            ${{ env.SMOKE }}
+            ./disks --lang en || echo "exit code $?"
+      - if: matrix.action == 'openbsd'
+        uses: vmactions/openbsd-vm@v1
+        with:
+          usesh: true
+          run: "${{ env.SMOKE }}"
+      - if: matrix.action == 'netbsd'
+        uses: vmactions/netbsd-vm@v1
+        with:
+          usesh: true
+          run: "${{ env.SMOKE }}"
+      - if: matrix.action == 'dragonflybsd'
+        uses: vmactions/dragonflybsd-vm@v1
+        with:
+          usesh: true
+          run: "${{ env.SMOKE }}"
+      - if: matrix.action == 'omnios'
+        uses: vmactions/omnios-vm@v1
+        with:
+          run: "${{ env.SMOKE }}"
+      - if: matrix.action == 'solaris'
+        uses: vmactions/solaris-vm@v1
+        with:
+          run: "${{ env.SMOKE }}"

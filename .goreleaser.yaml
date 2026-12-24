@@ -1,0 +1,75 @@
+version: 2
+project_name: disks
+
+before:
+  hooks:
+    - go vet ./...
+
+builds:
+  # Linux platforms that also get distribution packages.
+  - id: linux
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{.Version}}"]
+    mod_timestamp: "{{.CommitTimestamp}}"
+    goos: [linux]
+    goarch: [amd64, arm64, arm, "386", ppc64le, s390x, riscv64, loong64]
+    goarm: ["6", "7"]
+  - id: other
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{.Version}}"]
+    mod_timestamp: "{{.CommitTimestamp}}"
+    targets:
+      - linux_mips_softfloat
+      - linux_mipsle_softfloat
+      - linux_mips64le_hardfloat
+      - windows_amd64
+      - windows_arm64
+      - windows_386
+      - darwin_amd64
+      - darwin_arm64
+      - freebsd_amd64
+      - freebsd_arm64
+      - freebsd_386
+      - openbsd_amd64
+      - openbsd_arm64
+      - openbsd_386
+      - netbsd_amd64
+      - netbsd_arm64
+      - netbsd_386
+      - dragonfly_amd64
+      - solaris_amd64
+      - illumos_amd64
+
+archives:
+  - name_template: "disks_{{.Os}}_{{.Arch}}{{with .Arm}}v{{.}}{{end}}"
+    files: [LICENSE, README.md, README.ru.md]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+
+source:
+  enabled: true
+  name_template: "disks-{{.Version}}"
+  prefix_template: "disks-{{.Version}}/"
+
+nfpms:
+  - ids: [linux]
+    package_name: disks
+    file_name_template: "disks_{{.Version}}_linux_{{.Arch}}{{with .Arm}}v{{.}}{{end}}"
+    homepage: https://github.com/eyecrasher0/disks
+    maintainer: EyeCrasher <eyecrasher0@users.noreply.github.com>
+    description: Drive health from SMART on one screen
+    license: GPL-3.0-only
+    formats: [deb, rpm, apk, archlinux]
+    dependencies: [smartmontools]
+    contents:
+      - src: LICENSE
+        dst: /usr/share/licenses/disks/LICENSE
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: github-native

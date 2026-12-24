@@ -1,90 +1,68 @@
-```sudo bash -c 'cat << "EOF" > /usr/local/bin/disks
-#!/usr/bin/env python3
-import subprocess, json, re
+# disks
 
-B, C, Y, G, R, M, E = "\033[1m", "\033[1;36m", "\033[1;33m", "\033[1;32m", "\033[1;31m", "\033[1;35m", "\033[0m"
+**English** · [Русский](README.ru.md)
 
-blk = subprocess.run(["lsblk", "-d", "-o", "NAME,TYPE,RM", "-J"], capture_output=True, text=True)
-raw_devs = json.loads(blk.stdout).get("blockdevices", []) if blk.stdout.strip() else []
+The health of all your drives on one screen: age, temperature, data written, wear, bad sectors and a clear verdict. It reads SMART through `smartctl` and runs on Linux, Windows, macOS, the BSDs, illumos and Solaris.
 
-targets = []
-for d in raw_devs:
-    name = d.get("name", "")
-    # Берём только реальные физические диски (sdX, nvmeXnY, hdX, vdX), игнорируем zram/loop/флешки
-    if d.get("type") == "disk" and not d.get("rm") and not name.startswith(("zram", "loop", "ram")):
-        if name.startswith("nvme"):
-            name = re.sub(r"n\d+$", "", name)
-        dev_path = f"/dev/{name}"
-        if dev_path not in targets:
-            targets.append(dev_path)
-
-print("\n" + "═"*72)
-print(f" {B}СВОДКА ЗДОРОВЬЯ НАКОПИТЕЛЕЙ (SMART) — ДИСКОВ: {len(targets)}{E}")
-print("═"*72)
-
-for dev in targets:
-    res = subprocess.run(["sudo", "smartctl", "-a", "-j", dev], capture_output=True, text=True)
-    if not res.stdout.strip():
-        continue
-    d = json.loads(res.stdout)
-
-    model = d.get("model_name", "Unknown")
-    temp = d.get("temperature", {}).get("current", "?")
-    hours = d.get("power_on_time", {}).get("hours", 0)
-    years = round(hours / 8760, 1)
-    cycles = d.get("power_cycle_count", "?")
-    rot = d.get("rotation_rate")
-
-    if "nvme_smart_health_information_log" in d:
-        kind = f"{M}[NVMe M.2]{E}"
-    elif rot == 0:
-        kind = f"{C}[SATA SSD]{E}"
-    elif isinstance(rot, int) and rot > 0:
-        kind = f"{Y}[HDD {rot} rpm]{E}"
-    else:
-        kind = "[DISK]"
-
-    print(f" {C}● {dev}{E} {kind} — {B}{model}{E}")
-    print(f"   Наработка:   {hours} ч (~{years} г.) | Включений: {cycles} | Темп.: {temp}°C")
-
-    if "nvme_smart_health_information_log" in d:
-        nv = d["nvme_smart_health_information_log"]
-        tbw = round((nv.get("data_units_written", 0) * 512000) / 1e12, 2)
-        tbr = round((nv.get("data_units_read", 0) * 512000) / 1e12, 2)
-        wear = nv.get("percentage_used", 0)
-        spare = nv.get("available_spare", 100)
-        err = nv.get("media_errors", 0)
-        rem_y = round((years / (wear / 100)) - years, 1) if wear > 0 else "5+"
-        print(f"   Запись/Чт.:  {Y}{tbw} ТБ{E} / {tbr} ТБ | Износ ячеек: {G}{wear}%{E} (ост. {100-wear}%)")
-        print(f"   Здоровье:    Резерв: {spare}% | Ошибки: {err} | Прогноз: ~{rem_y} лет")
-
-    elif "ata_smart_attributes" in d:
-        attrs = {a["id"]: a for a in d["ata_smart_attributes"]["table"]}
-        raw = {k: v["raw"]["value"] for k, v in attrs.items()}
-        val = {k: v["value"] for k, v in attrs.items()}
-
-        if rot == 0:
-            lba_w = raw.get(241) or raw.get(246) or 0
-            tbw = round((lba_w * 512) / 1e12, 2) if lba_w > 0 else "н/д"
-            life = next((val[i] for i in (231, 233, 177, 202) if i in val), None)
-            wear_str = f"Износ: {100 - life}% (ост. {life}%)" if life is not None else "Износ: н/д"
-            bad = raw.get(5, 0) + raw.get(197, 0) + raw.get(198, 0)
-            status = f"{G}Ок (0 сбоев){E}" if bad == 0 else f"{R}Сбойных блоков: {bad}{E}"
-            print(f"   Запись:      {Y}{tbw} ТБ{E} | {wear_str}")
-            print(f"   Здоровье:    {status}")
-        else:
-            bad = raw.get(5, 0) + raw.get(197, 0) + raw.get(198, 0)
-            park = raw.get(193, 0)
-            status = f"{G}Идеально (0 битых){E}" if bad == 0 else f"{R}Внимание! Битых: {bad}{E}"
-            rem_h = max(0, 75000 - hours)
-            rem_y = round(rem_h / 8760, 1)
-            print(f"   Запись/Чт.:  Не отслеживается (HDD) | Парковок: {park}")
-            print(f"   Здоровье:    {status} | Прогноз: ~{rem_y} лет (до 75k ч)")
-
-    print("─"*72)
-EOF
-chmod +x /usr/local/bin/disks'
+```text
+ ● /dev/nvme0 [NVMe] — Samsung SSD 970 EVO Plus 250GB · 250 GB
+   Usage:       3149 h (~0.4 y) | Power-ons: 16 | Temp.: 35°C
+   Data W/R:    1.01 TB / 1.04 TB | Wear: 0% (left 100%)
+   Health:      OK | Spare: 100% | Errors: 0
+────────────────────────────────────────────────────────────────────────
+ ● /dev/sdc [HDD 7200 rpm] — Hitachi HDS721050DLE630 · 500 GB
+   Usage:       65592 h (~7.5 y) | Power-ons: 86 | Temp.: 25°C
+   Data W/R:    n/a / n/a | Head parks: 6244
+   Health:      CRITICAL | Bad sectors: 1983 | To 75k h: ~1.1 y
+   ! the drive's own SMART check failed
+   ! Reallocated_Sector_Ct is below its threshold
+   ! reallocated sectors: 1975
+   ! unreadable sectors: 8
 ```
 
-Arch linux bash script, run it, and then type
-```disks```
+## Install
+
+| System | Command |
+| --- | --- |
+| Linux, macOS, BSD | `curl -fsSL https://raw.githubusercontent.com/eyecrasher0/disks/main/install.sh \| sh` |
+| Windows (PowerShell) | `irm https://raw.githubusercontent.com/eyecrasher0/disks/main/install.ps1 \| iex` |
+| Homebrew | `brew tap eyecrasher0/disks https://github.com/eyecrasher0/disks`<br>`brew install eyecrasher0/disks/disks` |
+| Scoop | `scoop bucket add disks https://github.com/eyecrasher0/disks`<br>`scoop install disks/disks` |
+| Go | `go install github.com/eyecrasher0/disks@latest` |
+
+The [latest release](https://github.com/eyecrasher0/disks/releases/latest) also has `.deb`, `.rpm`, `.apk` (Alpine) and Arch Linux packages, and plain archives for every platform. A `PKGBUILD` is in [`packaging/aur`](packaging/aur).
+
+The program needs [smartmontools](https://www.smartmontools.org/) 7.0 or newer. The install scripts and packages add it for you; with `go install` or a plain archive, install it yourself.
+
+## Use
+
+```sh
+disks                  # all drives
+disks /dev/sda         # only this one
+disks --json           # for scripts
+disks --lang ru        # Russian; the system language is the default
+disks --help
+```
+
+SMART needs administrator rights. On Linux, macOS and BSD the program runs `smartctl` through `sudo` or `doas` and may ask for your password. On Windows, open the terminal as administrator.
+
+The exit code is 0 when all is fine, 1 on an error and 2 when a drive needs attention, so it can be used in cron or monitoring.
+
+## What the verdict means
+
+- **CRITICAL**: the drive fails its own check, has unreadable sectors, runs out of spare blocks or has used up its rated endurance. Back up the data.
+- **Warning**: reallocated sectors, uncorrected errors, wear of 90% or more, or a high temperature.
+- **OK**: none of these. Cable (CRC) errors are only mentioned, because the counter never resets.
+
+The time left by wear assumes you keep writing at the same rate. For hard disks, the program only compares the age with 75,000 hours. Neither predicts a failure, so keep backups.
+
+Some USB adapters, RAID controllers and virtual machines do not pass SMART through; such drives are listed without data.
+
+## Build
+
+```sh
+go build .
+go test .
+```
+
+License: [GPL-3.0](LICENSE).
